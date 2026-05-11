@@ -1,0 +1,13 @@
+# Python bytecode
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Databases and Secrets
+*.db
+*.hash
+config.json
+
+# User-generated data files
+favorites.json
+questions.json
