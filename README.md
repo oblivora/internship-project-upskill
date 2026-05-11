@@ -18,19 +18,6 @@ A collection of 7 self-contained Python web application projects. Each runs inde
 
 ---
 
-## How to Run
-
-Each project is fully self-contained. Open a terminal inside the project folder and run:
-
-```bash
-cd url_shortener    && python app.py   # http://localhost:8001
-cd file_organizer   && python app.py   # http://localhost:8002
-cd password_manager && python app.py   # http://localhost:8003
-cd quiz_game        && python app.py   # http://localhost:8004
-cd weather_app      && python app.py   # http://localhost:8005
-cd quote_of_day     && python app.py   # http://localhost:8006
-cd grade_calculator && python app.py   # http://localhost:8007
-```
 
 > **Weather App only:** Run `pip install requests` before first use.
 > **Grade Calculator only:** Run `pip install numpy` before first use.
