@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>File Organizer</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  input[type="text"] { width: 400px; padding: 4px; margin-right: 6px; }
+  button { padding: 5px 12px; cursor: pointer; margin-right: 6px; }
+  .error { color: red; font-size: 0.9em; }
+  table { border-collapse: collapse; width: 100%; margin-top: 12px; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  th { background: #f0f0f0; }
+  hr { margin: 16px 0; }
+  #organizeRow { display: none; margin-top: 10px; }
+  #resultCard { display: none; margin-top: 16px; }
+</style>
+</head>
+<body>
+<h1>File Organizer</h1>
+<p>Enter a directory path to scan and sort files into categorized folders.</p>
+<hr>
+
+<div>
+  <input type="text" id="dirInput" placeholder="/path/to/your/directory" />
+  <button onclick="scanDir()">Scan</button>
+</div>
+<p class="error" id="errorMsg"></p>
+<div id="summary"></div>
+<div id="fileList"></div>
+<div id="organizeRow">
+  <button onclick="organizeDir()">Organize Files</button>
+</div>
+
+<div id="resultCard">
+  <h2>Files Organized Successfully</h2>
+  <div id="movedList"></div>
+</div>
+
+<script>
+  let currentDir = '';
+
+  async function scanDir() {
+    const dir = document.getElementById('dirInput').value.trim();
+    document.getElementById('errorMsg').textContent = '';
+    document.getElementById('summary').innerHTML = '';
+    document.getElementById('fileList').innerHTML = '';
+    document.getElementById('organizeRow').style.display = 'none';
+    document.getElementById('resultCard').style.display = 'none';
+    if (!dir) { document.getElementById('errorMsg').textContent = 'Please enter a directory path.'; return; }
+    const res = await fetch('/api/scan', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({directory: dir}) });
+    const data = await res.json();
+    if (data.error) { document.getElementById('errorMsg').textContent = data.error; return; }
+    currentDir = dir;
+    const files = data.files;
+    if (files.length === 0) { document.getElementById('errorMsg').textContent = 'No files found in this directory.'; return; }
+
+    const counts = {};
+    files.forEach(f => counts[f.category] = (counts[f.category]||0)+1);
+    document.getElementById('summary').innerHTML = '<p><strong>Summary:</strong> ' +
+      Object.entries(counts).map(([cat, n]) => `${cat}: ${n}`).join(', ') + '</p>';
+
+    document.getElementById('fileList').innerHTML =
+      '<table><thead><tr><th>File Name</th><th>Extension</th><th>Category</th><th>Size (bytes)</th></tr></thead><tbody>' +
+      files.map(f => `<tr><td>${f.name}</td><td>${f.ext}</td><td>${f.category}</td><td>${f.size}</td></tr>`).join('') +
+      '</tbody></table>';
+
+    document.getElementById('organizeRow').style.display = 'block';
+  }
+
+  async function organizeDir() {
+    if (!confirm('Move files into category subfolders?')) return;
+    const res = await fetch('/api/organize', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({directory: currentDir}) });
+    const data = await res.json();
+    if (data.error) { document.getElementById('errorMsg').textContent = data.error; return; }
+    const card = document.getElementById('resultCard');
+    card.style.display = 'block';
+    document.getElementById('movedList').innerHTML = data.moved.length
+      ? '<ul>' + data.moved.map(m => `<li>${m.file} → ${m.category}/</li>`).join('') + '</ul>'
+      : '<p>No files were moved.</p>';
+    document.getElementById('organizeRow').style.display = 'none';
+    document.getElementById('fileList').innerHTML = '';
+    document.getElementById('summary').innerHTML = '';
+  }
+
+  document.getElementById('dirInput').addEventListener('keydown', e => { if (e.key === 'Enter') scanDir(); });
+</script>
+</body>
+</html>
