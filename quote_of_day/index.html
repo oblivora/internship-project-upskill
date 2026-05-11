@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quote of the Day</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  input[type="text"] { width: 300px; padding: 4px; margin-right: 6px; }
+  button { padding: 5px 12px; cursor: pointer; margin-right: 4px; }
+  .error { color: red; font-size: 0.9em; }
+  hr { margin: 16px 0; }
+  blockquote { border-left: 4px solid #999; margin: 12px 0; padding: 8px 16px; background: #f9f9f9; }
+  blockquote p { margin: 0 0 6px 0; font-size: 1.05em; }
+  blockquote footer { font-size: 0.9em; color: #555; }
+  .tabs { margin-bottom: 12px; }
+  .tab { padding: 5px 14px; cursor: pointer; border: 1px solid #999; background: #eee; margin-right: 4px; }
+  .tab.active { background: #fff; font-weight: bold; border-bottom: 2px solid #000; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .quote-item { border: 1px solid #ddd; padding: 10px 14px; margin-bottom: 8px; }
+  .quote-item p { margin: 0 0 4px 0; }
+  .quote-item small { color: #666; }
+</style>
+</head>
+<body>
+<h1>Quote of the Day</h1>
+<p>Discover inspiring quotes, search by keyword, and save your favorites.</p>
+<hr>
+
+<div class="tabs">
+  <span class="tab active" onclick="switchTab('today')">Quote of the Day</span>
+  <span class="tab" onclick="switchTab('random')">Random Quote</span>
+  <span class="tab" onclick="switchTab('search')">Search</span>
+  <span class="tab" onclick="switchTab('favorites')">Favorites</span>
+</div>
+
+<!-- Quote of the Day -->
+<div id="todaySection" class="section active">
+  <h2>Today's Quote</h2>
+  <div id="todayQuote"><p>Loading...</p></div>
+  <button onclick="saveCurrentQuote('today')">Save to Favorites</button>
+  <p id="todaySaveMsg"></p>
+</div>
+
+<!-- Random Quote -->
+<div id="randomSection" class="section">
+  <h2>Random Quote</h2>
+  <div id="randomQuote"><p>Click the button to get a quote.</p></div>
+  <button onclick="loadRandom()">New Quote</button>
+  <button onclick="saveCurrentQuote('random')">Save to Favorites</button>
+  <p id="randomSaveMsg"></p>
+</div>
+
+<!-- Search -->
+<div id="searchSection" class="section">
+  <h2>Search Quotes</h2>
+  <input type="text" id="searchInput" placeholder="Enter keyword (e.g. courage, life, success)" />
+  <button onclick="searchQuotes()">Search</button>
+  <p class="error" id="searchError"></p>
+  <div id="searchResults"></div>
+</div>
+
+<!-- Favorites -->
+<div id="favoritesSection" class="section">
+  <h2>My Favorites</h2>
+  <div id="favoritesList"><p>Loading...</p></div>
+</div>
+
+<script>
+  let todayQuoteData   = null;
+  let randomQuoteData  = null;
+
+  function renderQuote(data, containerId) {
+    const el = document.getElementById(containerId);
+    if (!data) { el.innerHTML = '<p>No quote available.</p>'; return; }
+    el.innerHTML = `<blockquote><p>"${data.q}"</p><footer>— ${data.a}</footer></blockquote>`;
+  }
+
+  async function loadToday() {
+    const res  = await fetch('/api/today');
+    const data = await res.json();
+    todayQuoteData = data.quote;
+    renderQuote(todayQuoteData, 'todayQuote');
+  }
+
+  async function loadRandom() {
+    document.getElementById('randomQuote').innerHTML = '<p>Loading...</p>';
+    const res  = await fetch('/api/random');
+    const data = await res.json();
+    randomQuoteData = data.quote;
+    renderQuote(randomQuoteData, 'randomQuote');
+  }
+
+  async function saveCurrentQuote(source) {
+    const q    = source === 'today' ? todayQuoteData : randomQuoteData;
+    const msgId = source === 'today' ? 'todaySaveMsg' : 'randomSaveMsg';
+    if (!q) { document.getElementById(msgId).textContent = 'No quote to save.'; return; }
+    const res  = await fetch('/api/save_favorite', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ q: q.q, a: q.a })
+    });
+    const data = await res.json();
+    const msg  = document.getElementById(msgId);
+    msg.textContent  = data.added ? 'Saved to favorites!' : 'Already in favorites.';
+    msg.style.color  = data.added ? 'green' : '#888';
+  }
+
+  async function searchQuotes() {
+    const keyword = document.getElementById('searchInput').value.trim();
+    document.getElementById('searchError').textContent = '';
+    document.getElementById('searchResults').innerHTML = '';
+    if (!keyword) { document.getElementById('searchError').textContent = 'Please enter a keyword.'; return; }
+    const res  = await fetch('/api/search', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ keyword })
+    });
+    const data = await res.json();
+    if (data.error) { document.getElementById('searchError').textContent = data.error; return; }
+    if (!data.results.length) {
+      document.getElementById('searchResults').innerHTML = '<p>No quotes found for that keyword.</p>';
+      return;
+    }
+    document.getElementById('searchResults').innerHTML =
+      `<p>Found ${data.count} quote(s):</p>` +
+      data.results.map(q => `
+        <div class="quote-item">
+          <p>"${q.q}"</p>
+          <small>— ${q.a}</small><br>
+          <button onclick="saveFavorite('${q.q.replace(/'/g,"\\'")}', '${q.a.replace(/'/g,"\\'")}', this)">Save</button>
+        </div>
+      `).join('');
+  }
+
+  async function saveFavorite(quote, author, btn) {
+    const res  = await fetch('/api/save_favorite', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ q: quote, a: author })
+    });
+    const data = await res.json();
+    btn.textContent = data.added ? 'Saved!' : 'Already saved';
+    btn.disabled    = true;
+  }
+
+  async function loadFavorites() {
+    const res  = await fetch('/api/favorites');
+    const data = await res.json();
+    const el   = document.getElementById('favoritesList');
+    if (!data.favorites.length) { el.innerHTML = '<p>No favorites saved yet.</p>'; return; }
+    el.innerHTML = data.favorites.map(q => `
+      <div class="quote-item">
+        <p>"${q.q}"</p>
+        <small>— ${q.a}</small><br>
+        <button onclick="removeFavorite('${q.q.replace(/'/g,"\\'")}', '${q.a.replace(/'/g,"\\'")}', this)">Remove</button>
+      </div>
+    `).join('');
+  }
+
+  async function removeFavorite(quote, author, btn) {
+    await fetch('/api/remove_favorite', {
+      method:  'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body:    JSON.stringify({ q: quote, a: author })
+    });
+    btn.closest('.quote-item').remove();
+    if (!document.querySelectorAll('.quote-item').length)
+      document.getElementById('favoritesList').innerHTML = '<p>No favorites saved yet.</p>';
+  }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((t, i) =>
+      t.classList.toggle('active', ['today','random','search','favorites'][i] === tab));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(tab + 'Section').classList.add('active');
+    if (tab === 'favorites') loadFavorites();
+    if (tab === 'random' && !randomQuoteData) loadRandom();
+  }
+
+  document.getElementById('searchInput').addEventListener('keydown', e => { if (e.key === 'Enter') searchQuotes(); });
+  loadToday();
+</script>
+</body>
+</html>
