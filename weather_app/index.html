@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Weather App</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  input[type="text"], input[type="password"] { width: 350px; padding: 4px; margin-right: 6px; }
+  button { padding: 5px 12px; cursor: pointer; margin-right: 4px; }
+  .error { color: red; font-size: 0.9em; margin-top: 6px; }
+  .success { color: green; font-size: 0.9em; margin-top: 6px; }
+  hr { margin: 16px 0; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }
+  th { background: #f0f0f0; }
+  ul { margin: 8px 0 0 0; padding-left: 20px; }
+  #weatherResult { display: none; margin-top: 16px; }
+  #setupSection { border: 1px solid #ccc; padding: 14px; margin-bottom: 16px; background: #fffbe6; }
+</style>
+</head>
+<body>
+<h1>Weather App</h1>
+<p>Get current weather conditions for any city using OpenWeatherMap.</p>
+<hr>
+
+<!-- API Key Setup -->
+<div id="setupSection">
+  <strong>API Key Setup</strong>
+  <p style="font-size:0.9em; margin:6px 0;">
+    Get a free key at <a href="https://openweathermap.org/api" target="_blank">openweathermap.org/api</a>
+    &rarr; Sign up &rarr; Go to "API Keys" in your account.
+  </p>
+  <input type="text" id="apiKeyInput" placeholder="Paste your OpenWeatherMap API key..." />
+  <button onclick="saveKey()">Save Key</button>
+  <p id="keyMsg"></p>
+</div>
+
+<!-- Search -->
+<div>
+  <label><strong>City Name:</strong></label><br>
+  <input type="text" id="cityInput" placeholder="e.g. London, Mumbai, New York" />
+  <button onclick="getWeather()">Get Weather</button>
+  <button onclick="clearKey()">Change API Key</button>
+  <p class="error" id="errorMsg"></p>
+</div>
+
+<!-- Weather Result -->
+<div id="weatherResult">
+  <h2 id="weatherTitle"></h2>
+  <img id="weatherIcon" src="" alt="weather icon" />
+  <table>
+    <tr><th>Field</th><th>Value</th></tr>
+    <tr><td>Temperature</td><td id="wTemp"></td></tr>
+    <tr><td>Feels Like</td><td id="wFeels"></td></tr>
+    <tr><td>Condition</td><td id="wDesc"></td></tr>
+    <tr><td>Humidity</td><td id="wHumidity"></td></tr>
+    <tr><td>Wind Speed</td><td id="wWind"></td></tr>
+  </table>
+
+  <h3>Suggestions</h3>
+  <ul id="suggestionList"></ul>
+</div>
+
+<script>
+  async function checkKey() {
+    const res = await fetch('/api/has_key');
+    const data = await res.json();
+    document.getElementById('setupSection').style.display = data.has_key ? 'none' : 'block';
+  }
+
+  async function saveKey() {
+    const key = document.getElementById('apiKeyInput').value.trim();
+    if (!key) { document.getElementById('keyMsg').textContent = 'Please paste your API key.'; return; }
+    const res = await fetch('/api/save_key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: key })
+    });
+    const data = await res.json();
+    if (data.error) { document.getElementById('keyMsg').textContent = data.error; return; }
+    document.getElementById('keyMsg').textContent = 'Key saved!';
+    document.getElementById('keyMsg').style.color = 'green';
+    setTimeout(() => { document.getElementById('setupSection').style.display = 'none'; }, 800);
+  }
+
+  function clearKey() {
+    fetch('/api/save_key', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ api_key: '' })
+    });
+    document.getElementById('setupSection').style.display = 'block';
+    document.getElementById('apiKeyInput').value = '';
+    document.getElementById('keyMsg').textContent = '';
+  }
+
+  async function getWeather() {
+    const city = document.getElementById('cityInput').value.trim();
+    document.getElementById('errorMsg').textContent = '';
+    document.getElementById('weatherResult').style.display = 'none';
+    if (!city) { document.getElementById('errorMsg').textContent = 'Please enter a city name.'; return; }
+
+    const res = await fetch('/api/weather', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ city })
+    });
+    const data = await res.json();
+    if (data.error) { document.getElementById('errorMsg').textContent = data.error; return; }
+
+    const w = data.weather;
+    document.getElementById('weatherTitle').textContent = w.city + ', ' + w.country;
+    document.getElementById('weatherIcon').src = 'https://openweathermap.org/img/wn/' + w.icon + '@2x.png';
+    document.getElementById('wTemp').textContent     = w.temperature + ' C';
+    document.getElementById('wFeels').textContent    = w.feels_like + ' C';
+    document.getElementById('wDesc').textContent     = w.description;
+    document.getElementById('wHumidity').textContent = w.humidity + '%';
+    document.getElementById('wWind').textContent     = w.wind_speed + ' m/s';
+    document.getElementById('suggestionList').innerHTML = w.suggestions.map(s => `<li>${s}</li>`).join('');
+    document.getElementById('weatherResult').style.display = 'block';
+  }
+
+  document.getElementById('cityInput').addEventListener('keydown', e => { if (e.key === 'Enter') getWeather(); });
+  document.getElementById('apiKeyInput').addEventListener('keydown', e => { if (e.key === 'Enter') saveKey(); });
+  checkKey();
+</script>
+</body>
+</html>
