@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Password Manager</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  input[type="text"], input[type="password"], input[type="number"] {
+    width: 300px; padding: 4px; margin-bottom: 8px; display: block;
+  }
+  input[type="range"] { width: 300px; display: block; margin-bottom: 8px; }
+  button { padding: 5px 12px; margin-right: 6px; cursor: pointer; }
+  label { display: block; margin-bottom: 2px; }
+  .error { color: red; font-size: 0.9em; }
+  .success { color: green; font-size: 0.9em; }
+  hr { margin: 16px 0; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  th { background: #f0f0f0; }
+  .tabs { margin-bottom: 12px; }
+  .tab { padding: 5px 12px; cursor: pointer; border: 1px solid #999; background: #eee; margin-right: 4px; }
+  .tab.active { background: #fff; font-weight: bold; border-bottom: 2px solid #000; }
+  .section { display: none; }
+  .section.active { display: block; }
+  .checkbox-row label { display: inline-block; margin-right: 14px; }
+</style>
+</head>
+<body>
+<h1>Password Manager</h1>
+<p>Encrypted local password storage.</p>
+<hr>
+
+<!-- Lock Screen -->
+<div id="lockScreen">
+  <p id="lockMsg">Enter your master password to unlock.</p>
+  <label>Master Password</label>
+  <input type="password" id="masterInput" placeholder="Master password..." />
+  <button onclick="unlock()" id="lockBtn">Unlock</button>
+  <p class="error" id="lockError"></p>
+</div>
+
+<!-- Main App -->
+<div id="mainApp" style="display:none">
+  <div class="tabs">
+    <span class="tab active" onclick="switchTab('vault')">Vault</span>
+    <span class="tab" onclick="switchTab('add')">Add Password</span>
+    <span class="tab" onclick="switchTab('generate')">Generate</span>
+  </div>
+
+  <div id="vaultSection" class="section active">
+    <div id="vaultList"></div>
+  </div>
+
+  <div id="addSection" class="section">
+    <h2>Add New Entry</h2>
+    <label>Website / App</label>
+    <input type="text" id="addSite" placeholder="e.g. gmail.com" />
+    <label>Username / Email</label>
+    <input type="text" id="addUser" placeholder="user@example.com" />
+    <label>Password</label>
+    <input type="text" id="addPw" placeholder="Enter or paste password" />
+    <button onclick="savePassword()">Save Entry</button>
+    <button onclick="quickGenerate()">Generate Password</button>
+    <p class="error" id="addError"></p>
+    <p class="success" id="addSuccess"></p>
+  </div>
+
+  <div id="generateSection" class="section">
+    <h2>Password Generator</h2>
+    <label>Length: <span id="lenVal">16</span></label>
+    <input type="range" min="8" max="64" value="16" oninput="document.getElementById('lenVal').textContent=this.value" id="genLen" />
+    <div class="checkbox-row">
+      <label><input type="checkbox" id="genUpper" checked /> Uppercase</label>
+      <label><input type="checkbox" id="genDigits" checked /> Numbers</label>
+      <label><input type="checkbox" id="genSymbols" checked /> Symbols</label>
+    </div>
+    <input type="text" id="genResult" readonly placeholder="Generated password appears here..." />
+    <button onclick="generatePw()">Generate</button>
+    <button onclick="copyGenerated()">Copy</button>
+  </div>
+</div>
+
+<script>
+  let masterPassword = '';
+
+  async function checkMaster() {
+    const res = await fetch('/api/has_master');
+    const data = await res.json();
+    if (!data.exists) {
+      document.getElementById('lockMsg').textContent = 'Set up a master password to get started.';
+      document.getElementById('lockBtn').textContent = 'Set Master Password';
+    }
+  }
+
+  async function unlock() {
+    const master = document.getElementById('masterInput').value;
+    document.getElementById('lockError').textContent = '';
+    const hasMaster = await (await fetch('/api/has_master')).json();
+    if (!hasMaster.exists) {
+      if (master.length < 6) { document.getElementById('lockError').textContent = 'At least 6 characters required.'; return; }
+      await fetch('/api/setup_master', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({master}) });
+      masterPassword = master;
+    } else {
+      const res = await fetch('/api/get_passwords', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({master}) });
+      const data = await res.json();
+      if (data.error) { document.getElementById('lockError').textContent = data.error; return; }
+      masterPassword = master;
+      renderVault(data.passwords);
+    }
+    document.getElementById('lockScreen').style.display = 'none';
+    document.getElementById('mainApp').style.display = 'block';
+  }
+
+  async function loadVault() {
+    const res = await fetch('/api/get_passwords', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({master: masterPassword}) });
+    const data = await res.json();
+    if (data.error) return;
+    renderVault(data.passwords);
+  }
+
+  function renderVault(passwords) {
+    const el = document.getElementById('vaultList');
+    if (!passwords.length) { el.innerHTML = '<p>No passwords saved yet.</p>'; return; }
+    el.innerHTML = '<table><thead><tr><th>Site</th><th>Username</th><th>Password</th><th>Actions</th></tr></thead><tbody>' +
+      passwords.map(p => `<tr>
+        <td>${p.site}</td>
+        <td>${p.username}</td>
+        <td id="pw-${p.id}">••••••••</td>
+        <td>
+          <button onclick="togglePw(${p.id},'${p.password.replace(/'/g,"\\'")}')">Show</button>
+          <button onclick="navigator.clipboard.writeText('${p.password.replace(/'/g,"\\'")}')">Copy</button>
+          <button onclick="deleteEntry(${p.id})">Delete</button>
+        </td>
+      </tr>`).join('') + '</tbody></table>';
+  }
+
+  function togglePw(id, pw) {
+    const el = document.getElementById('pw-' + id);
+    el.textContent = el.textContent === '••••••••' ? pw : '••••••••';
+  }
+
+  async function savePassword() {
+    const site = document.getElementById('addSite').value.trim();
+    const user = document.getElementById('addUser').value.trim();
+    const pw = document.getElementById('addPw').value.trim();
+    document.getElementById('addError').textContent = '';
+    document.getElementById('addSuccess').textContent = '';
+    const res = await fetch('/api/add_password', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({master:masterPassword,site,username:user,password:pw}) });
+    const data = await res.json();
+    if (data.error) { document.getElementById('addError').textContent = data.error; return; }
+    document.getElementById('addSuccess').textContent = 'Password saved!';
+    document.getElementById('addSite').value = document.getElementById('addUser').value = document.getElementById('addPw').value = '';
+    loadVault();
+  }
+
+  async function deleteEntry(id) {
+    if (!confirm('Delete this entry?')) return;
+    await fetch('/api/delete', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({master:masterPassword,id}) });
+    loadVault();
+  }
+
+  async function generatePw() {
+    const res = await fetch('/api/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({length:parseInt(document.getElementById('genLen').value),upper:document.getElementById('genUpper').checked,digits:document.getElementById('genDigits').checked,symbols:document.getElementById('genSymbols').checked}) });
+    const data = await res.json();
+    document.getElementById('genResult').value = data.password;
+  }
+
+  async function quickGenerate() {
+    const res = await fetch('/api/generate', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({length:16,upper:true,digits:true,symbols:true}) });
+    const data = await res.json();
+    document.getElementById('addPw').value = data.password;
+  }
+
+  function copyGenerated() { navigator.clipboard.writeText(document.getElementById('genResult').value); }
+
+  function switchTab(tab) {
+    document.querySelectorAll('.tab').forEach((t,i) => t.classList.toggle('active', ['vault','add','generate'][i]===tab));
+    document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+    document.getElementById(tab+'Section').classList.add('active');
+    if (tab === 'vault') loadVault();
+  }
+
+  document.getElementById('masterInput').addEventListener('keydown', e => { if (e.key === 'Enter') unlock(); });
+  checkMaster();
+</script>
+</body>
+</html>
