@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Quiz Game</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  select, input[type="number"] { padding: 4px; margin-bottom: 8px; display: block; }
+  button { padding: 5px 12px; margin-right: 6px; cursor: pointer; }
+  .option { display: block; margin-bottom: 6px; padding: 6px 10px; cursor: pointer; border: 1px solid #999; background: #fff; width: 100%; text-align: left; }
+  .option:disabled { cursor: default; }
+  .option.correct { background: #c8f7c5; border-color: green; }
+  .option.wrong { background: #fcd5d5; border-color: red; }
+  .option.reveal { background: #c8f7c5; border-color: green; }
+  #feedback { margin: 8px 0; font-weight: bold; }
+  #nextBtn { display: none; }
+  #quizScreen, #resultsScreen { display: none; }
+  hr { margin: 16px 0; }
+</style>
+</head>
+<body>
+<h1>Quiz Game</h1>
+<hr>
+
+<!-- Setup -->
+<div id="setupScreen">
+  <label>Topic:</label>
+  <select id="topicSelect"></select>
+  <label>Number of Questions:</label>
+  <input type="number" id="countInput" value="10" min="1" max="15" />
+  <button onclick="startQuiz()">Start Quiz</button>
+</div>
+
+<!-- Quiz -->
+<div id="quizScreen">
+  <p id="qNum"></p>
+  <p><strong id="qTopic"></strong></p>
+  <p id="qText"></p>
+  <div id="optionsDiv"></div>
+  <p id="feedback"></p>
+  <button id="nextBtn" onclick="nextQuestion()">Next</button>
+</div>
+
+<!-- Results -->
+<div id="resultsScreen">
+  <h2 id="resultTitle">Results</h2>
+  <p id="scoreNum"></p>
+  <p id="resultMsg"></p>
+  <button onclick="replay()">Play Again</button>
+</div>
+
+<script>
+  let questions = [], currentQ = 0, score = 0, answered = false;
+
+  async function loadTopics() {
+    const res = await fetch('/api/topics');
+    const data = await res.json();
+    const sel = document.getElementById('topicSelect');
+    sel.innerHTML = data.topics.map(t => `<option value="${t}">${t}</option>`).join('');
+  }
+
+  async function startQuiz() {
+    const topic = document.getElementById('topicSelect').value;
+    const count = parseInt(document.getElementById('countInput').value) || 10;
+    const res = await fetch('/api/start_quiz', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({topic, count}) });
+    const data = await res.json();
+    if (!data.questions.length) { alert('No questions found for this topic.'); return; }
+    questions = data.questions;
+    currentQ = 0; score = 0;
+    document.getElementById('setupScreen').style.display = 'none';
+    document.getElementById('quizScreen').style.display = 'block';
+    document.getElementById('resultsScreen').style.display = 'none';
+    showQuestion();
+  }
+
+  function showQuestion() {
+    answered = false;
+    const q = questions[currentQ];
+    const total = questions.length;
+    document.getElementById('qNum').textContent = `Question ${currentQ + 1} of ${total}`;
+    document.getElementById('qTopic').textContent = q.topic;
+    document.getElementById('qText').textContent = q.question;
+    document.getElementById('feedback').textContent = '';
+    document.getElementById('nextBtn').style.display = 'none';
+    document.getElementById('optionsDiv').innerHTML = q.options.map((opt, i) =>
+      `<button class="option" onclick="checkAnswer(${q.id}, ${i}, this)">${String.fromCharCode(65+i)}. ${opt}</button>`).join('');
+  }
+
+  async function checkAnswer(qid, chosen, btn) {
+    if (answered) return;
+    answered = true;
+    const btns = document.querySelectorAll('.option');
+    btns.forEach(b => b.disabled = true);
+    const res = await fetch('/api/check_answer', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify({id:qid, chosen}) });
+    const data = await res.json();
+    if (data.correct) { btn.classList.add('correct'); score++; }
+    else { btn.classList.add('wrong'); btns[data.correct_index].classList.add('reveal'); }
+    document.getElementById('feedback').textContent = data.correct ? '✓ Correct!' : data.explanation;
+    const nextBtn = document.getElementById('nextBtn');
+    nextBtn.style.display = 'inline-block';
+    nextBtn.textContent = currentQ + 1 >= questions.length ? 'See Results' : 'Next Question';
+  }
+
+  function nextQuestion() {
+    currentQ++;
+    if (currentQ >= questions.length) { showResults(); return; }
+    showQuestion();
+  }
+
+  function showResults() {
+    document.getElementById('quizScreen').style.display = 'none';
+    document.getElementById('resultsScreen').style.display = 'block';
+    const total = questions.length;
+    document.getElementById('scoreNum').textContent = `Score: ${score} / ${total}`;
+    const pct = score / total;
+    document.getElementById('resultTitle').textContent = pct >= 0.8 ? 'Excellent!' : pct >= 0.5 ? 'Good Job!' : 'Keep Practicing!';
+    document.getElementById('resultMsg').textContent = `You answered ${score} out of ${total} questions correctly.`;
+  }
+
+  function replay() {
+    document.getElementById('resultsScreen').style.display = 'none';
+    document.getElementById('setupScreen').style.display = 'block';
+  }
+
+  loadTopics();
+</script>
+</body>
+</html>
