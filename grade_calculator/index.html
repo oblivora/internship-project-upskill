@@ -1,0 +1,116 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Grade Calculator</title>
+<style>
+  body { font-family: Arial, sans-serif; margin: 20px; }
+  h1 { margin-bottom: 4px; }
+  textarea { width: 350px; height: 100px; padding: 4px; margin-right: 6px; display: block; margin-bottom: 10px; }
+  button { padding: 5px 12px; cursor: pointer; margin-right: 4px; }
+  .error { color: red; font-size: 0.9em; margin-top: 6px; }
+  hr { margin: 16px 0; }
+  table { border-collapse: collapse; margin-top: 12px; }
+  th, td { border: 1px solid #ccc; padding: 6px 12px; text-align: left; }
+  th { background: #f0f0f0; }
+  #resultSection { display: none; margin-top: 16px; }
+  #setupSection { border: 1px solid #ccc; padding: 14px; margin-bottom: 16px; background: #fffbe6; display: none; }
+</style>
+</head>
+<body>
+<h1>Grade Calculator</h1>
+<p>Calculate class statistics from student grades using NumPy.</p>
+<hr>
+
+<div id="setupSection">
+  <strong>NumPy Required</strong>
+  <p style="font-size:0.9em; margin:6px 0; color: red;">
+    NumPy is not installed on the server. Please run <code>pip install numpy</code> in your terminal and restart the app.
+  </p>
+</div>
+
+<div>
+  <label><strong>Enter Grades:</strong></label>
+  <p style="font-size: 0.85em; color: #555; margin-top: 2px;">(Comma-separated, space-separated, or one per line)</p>
+  <textarea id="gradesInput" placeholder="e.g. 85, 92, 78, 90.5, 88"></textarea>
+  <button onclick="calculate()">Calculate Statistics</button>
+  <button onclick="document.getElementById('gradesInput').value=''">Clear</button>
+  <p class="error" id="errorMsg"></p>
+</div>
+
+<div id="resultSection">
+  <h2>Class Statistics</h2>
+  <table>
+    <tr><th>Statistic</th><th>Value</th></tr>
+    <tr><td>Total Students (Count)</td><td id="statCount"></td></tr>
+    <tr><td>Average (Mean)</td><td id="statMean"></td></tr>
+    <tr><td>Median</td><td id="statMedian"></td></tr>
+    <tr><td>Standard Deviation</td><td id="statStdDev"></td></tr>
+    <tr><td>Highest Grade (Max)</td><td id="statMax"></td></tr>
+    <tr><td>Lowest Grade (Min)</td><td id="statMin"></td></tr>
+  </table>
+</div>
+
+<script>
+  async function checkStatus() {
+    try {
+      const res = await fetch('/api/status');
+      const data = await res.json();
+      if (!data.numpy_installed) {
+        document.getElementById('setupSection').style.display = 'block';
+      }
+    } catch (e) {
+      console.error(e);
+    }
+  }
+
+  async function calculate() {
+    const text = document.getElementById('gradesInput').value.trim();
+    document.getElementById('errorMsg').textContent = '';
+    document.getElementById('resultSection').style.display = 'none';
+    
+    if (!text) { document.getElementById('errorMsg').textContent = 'Please enter some grades.'; return; }
+    
+    // Parse grades from text (split by comma, space, or newline)
+    const rawGrades = text.split(/[\s,]+/);
+    const grades = [];
+    for (let g of rawGrades) {
+      if (g === '') continue;
+      const val = parseFloat(g);
+      if (isNaN(val)) {
+        document.getElementById('errorMsg').textContent = `Invalid grade found: "${g}". Please enter numbers only.`;
+        return;
+      }
+      grades.push(val);
+    }
+    
+    if (grades.length === 0) {
+      document.getElementById('errorMsg').textContent = 'No valid grades found.';
+      return;
+    }
+
+    const res = await fetch('/api/calculate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ grades })
+    });
+    
+    const data = await res.json();
+    if (data.error) { document.getElementById('errorMsg').textContent = data.error; return; }
+
+    const s = data.stats;
+    document.getElementById('statCount').textContent = s.count;
+    document.getElementById('statMean').textContent = s.mean;
+    document.getElementById('statMedian').textContent = s.median;
+    document.getElementById('statStdDev').textContent = s.std_dev;
+    document.getElementById('statMax').textContent = s.max;
+    document.getElementById('statMin').textContent = s.min;
+    
+    document.getElementById('resultSection').style.display = 'block';
+  }
+
+  checkStatus();
+</script>
+</body>
+</html>
